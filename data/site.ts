@@ -17,7 +17,6 @@ export interface SiteConfig {
     github: string;
     linkedin: string;
     email: string;
-    resume: string;
   };
   about: {
     education: string;
@@ -58,8 +57,7 @@ export const siteConfig: SiteConfig = {
   socials: {
     github: "https://github.com/themdanas",
     linkedin: "https://www.linkedin.com/in/md-anas-ml/",
-    email: "mailto:anasthemd@gmail.com",
-    resume: "/resume.pdf"
+    email: "mailto:anasthemd@gmail.com"
   },
   about: {
     education: "B.Tech in Computer Science Engineering",
@@ -69,3 +67,8 @@ export const siteConfig: SiteConfig = {
     bio: "Pre-final-year Computer Science student at Government Engineering College, Ajmer. Interested in LLM systems, agentic AI, and building reliable machine learning applications. I prefer learning by implementing, measuring, and documenting what I build."
   }
 };
+
+export const resumes = [
+  { label: "LLM Inference", href: "/resume.pdf" },
+  { label: "AI Agents", href: "/resume-agents.pdf" },
+];

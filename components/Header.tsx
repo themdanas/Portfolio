@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import ResumeMenu from "./ResumeMenu";
 import NavLink from "./NavLink";
 import ThemeToggle from "./ThemeToggle";
 import { siteConfig } from "@/data/site";
@@ -26,14 +26,7 @@ export default function Header() {
           </NavLink>
           <ThemeToggle />
           <span aria-hidden="true" className="h-4 w-px bg-[var(--rule-strong)]" />
-          <a
-            href={siteConfig.socials.resume}
-            target="_blank"
-            className="link-quiet inline-flex items-center gap-0.5 py-1"
-          >
-            Resume
-            <ArrowUpRight size={13} strokeWidth={1.75} className="link-arrow opacity-60 max-[359px]:hidden" aria-hidden="true" />
-          </a>
+          <ResumeMenu />
         </nav>
       </div>
     </header>

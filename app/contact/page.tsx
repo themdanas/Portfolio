@@ -1,7 +1,7 @@
 import CopyButton from "@/components/CopyButton";
 import ExternalLink from "@/components/ui/ExternalLink";
 import PageIntro from "@/components/ui/PageIntro";
-import { siteConfig } from "@/data/site";
+import { resumes, siteConfig } from "@/data/site";
 import JsonLd from "@/components/JsonLd";
 import { absoluteUrl, breadcrumbSchema, pageMetadata, personId } from "@/lib/seo";
 
@@ -17,7 +17,6 @@ const email = siteConfig.socials.email.replace(/^mailto:/, "");
 const channels = [
   { label: "GitHub", value: "github.com/themdanas", href: siteConfig.socials.github, action: "Profile" },
   { label: "LinkedIn", value: "linkedin.com/in/md-anas-ml", href: siteConfig.socials.linkedin, action: "Connect" },
-  { label: "Resume", value: "resume.pdf", href: siteConfig.socials.resume, action: "Open" },
 ];
 
 export default function ContactPage() {
@@ -58,6 +57,14 @@ export default function ContactPage() {
             </dd>
           </div>
         ))}
+        <div>
+          <dt>Resumes</dt>
+          <dd className="flex flex-wrap gap-x-5 gap-y-2">
+            {resumes.map(({ label, href }) => (
+              <ExternalLink key={href} href={href}>{label} (PDF)</ExternalLink>
+            ))}
+          </dd>
+        </div>
       </dl>
     </>
   );

@@ -1,145 +1,83 @@
 ---
 title: "AI Customer Support Agent"
 slug: "support-agent"
-mermaidChart: |
-  flowchart TD
-    User["Customer Inquiry"] -->|HTTP /agent/chat| API["FastAPI Endpoint"]
-    API -->|Load State Checkpoint| StateStore["PostgreSQL State Checkpointer"]
-    StateStore -->|Hydrated State| Router["LangGraph Supervisor / Router"]
-    
-    subgraph ExecutionGraph ["LangGraph State Machine"]
-      Router -->|Intent: Inquiry| LookupNode["Order Lookup Tool"]
-      Router -->|Intent: Modification| PolicyNode["Policy Enforcement Guardrail"]
-      
-      LookupNode -->|Read-Only Query| DB[(PostgreSQL Database)]
-      DB -->|Order Record| Router
-      
-      PolicyNode -->|Refund < $50| AutoRefundNode["Automated Refund Tool"]
-      PolicyNode -->|Refund >= $50| EscalationNode["Human Review Escalation Queue"]
-      
-      AutoRefundNode -->|Execute Mutation| DB
-      EscalationNode -->|Pause Execution Node| StateStore
-    end
-    
-    Router -->|Generate Grounded Response| Synthesizer["Response Synthesis Node"]
-    Synthesizer -->|Save Checkpoint| StateStore
-    Synthesizer -->|Structured JSON / Text| API
-    API -->|Final Response| User
 ---
 
-## Overview
+## Try the deployed agent
 
-Enterprise support automation often fails when relying on unbounded, single-turn LLM prompts. Without formal state management and strict deterministic boundaries, agents hallucinate capabilities, violate refund policies, or lose context across multi-step conversations.
+[Open the customer dashboard](https://customer-support-agent-3a9h.onrender.com) and use the [sample account and order](https://github.com/themdanas/Customer-Support-Agent#try-the-live-demo). The demo uses synthetic orders and simulated transactions. Supervisor access requires a separate reviewer key.
 
-The **AI Customer Support Agent** is a production-oriented agentic system engineered with **LangGraph**, **PostgreSQL**, and structured tool-calling. It demonstrates how to transition from brittle prompt engineering to a reliable, stateful execution graph that handles realistic e-commerce tasks: order lookups, address modifications, automated refund authorizations, and human-in-the-loop escalation gates.
+Ask **“Where is my order?”** with the sample order ID, then ask **“Can I get a refund for it?”** without repeating the ID. Open **Execution trace** to see which steps ran and how long each took.
 
-### The Problem Addressed
-- Pure ReAct loops can enter infinite cycles or invoke dangerous mutations without verification.
-- Context windows are frequently polluted with raw database dumps.
-- Strict financial policies (e.g., maximum automated refund thresholds) must be enforced deterministically, not left to probabilistic LLM judgment.
-
-### What the System Does
-1. **Deterministic Graph Routing:** Encapsulates business logic into a cyclic state graph with discrete review and execution nodes.
-2. **Policy Enforcement Guardrails:** Programmatically intercepts high-stakes actions (such as refunds exceeding \$50) and diverts them to an escalation state.
-3. **Persistent Thread Checkpointing:** Saves every conversation state transition to a PostgreSQL database, allowing multi-turn sessions to resume seamlessly across server restarts.
+I built this interaction around two constraints. The agent needs to remember which order the customer means, and it needs to check the current order record before taking action.
 
 ## Architecture
 
+The React dashboard sends messages and photos to a Dockerized FastAPI service. The API checks credentials, conversation ownership and uploads. LangGraph then runs a six-node workflow. PostgreSQL stores checkpoints, orders, refund records, review cases and redacted traces.
+
 ```mermaid
 flowchart TD
-  User["Customer Inquiry"] -->|HTTP /agent/chat| API["FastAPI Endpoint"]
-  API -->|Load State Checkpoint| StateStore["PostgreSQL State Checkpointer"]
-  StateStore -->|Hydrated State| Router["LangGraph Supervisor / Router"]
-  
-  subgraph ExecutionGraph ["LangGraph State Machine"]
-    Router -->|Intent: Inquiry| LookupNode["Order Lookup Tool"]
-    Router -->|Intent: Modification| PolicyNode["Policy Enforcement Guardrail"]
-    
-    LookupNode -->|Read-Only Query| DB[(PostgreSQL Database)]
-    DB -->|Order Record| Router
-    
-    PolicyNode -->|Refund < $50| AutoRefundNode["Automated Refund Tool"]
-    PolicyNode -->|Refund >= $50| EscalationNode["Human Review Escalation Queue"]
-    
-    AutoRefundNode -->|Execute Mutation| DB
-    EscalationNode -->|Pause Execution Node| StateStore
-  end
-  
-  Router -->|Generate Grounded Response| Synthesizer["Response Synthesis Node"]
-  Synthesizer -->|Save Checkpoint| StateStore
-  Synthesizer -->|Structured JSON / Text| API
-  API -->|Final Response| User
+  UI["Customer dashboard"] --> API["FastAPI · /api/v1/chat"]
+  API --> R["Router"]
+  R --> D["Retrieval"]
+  D --> L["Reasoner · Groq"]
+  L -->|Tool call| A["Action"]
+  L -->|Escalate| H["Human approval"]
+  A -->|Review| H
+  S["Supervisor"] -->|Resolve case| H
+  L -->|Answer| B["Response builder"]
+  A -->|Result| B
+  H -->|Resume| B
+  B --> O["Reply and trace"]
 ```
 
-### Data Flow Walkthrough
+[API routes](https://github.com/themdanas/Customer-Support-Agent/blob/main/src/api.py) · [LangGraph workflow](https://github.com/themdanas/Customer-Support-Agent/blob/main/src/agent/graph.py) · [Database schema](https://github.com/themdanas/Customer-Support-Agent/blob/main/docker/init.sql)
 
-1. **Ingestion & State Hydration:** When a customer sends a message with their `thread_id`, the system retrieves the previous state checkpoint from PostgreSQL, including past messages and context variables.
-2. **Supervisor Routing:** The supervisor node inspects the conversation history, determines whether user intent requires tool execution, and routes to the appropriate tool node.
-3. **Policy Gate Validation:** If the agent decides to trigger a financial refund, the request must pass through a programmatic policy validator node before any database mutation can occur.
-4. **Execution & Checkpointing:** Safe mutations are applied to PostgreSQL. If an action requires human review, the graph pauses in an `awaiting_approval` state, notifying a support supervisor.
-5. **Response Synthesis:** A final grounded response is generated for the user using only verified tool outputs, eliminating fabricated status information.
+### Remembering an order across turns
 
-## Core Components
+The router identifies the customer's intent. Retrieval uses the verified order reference from the conversation, refreshes the order from PostgreSQL and checks prior contacts. It also searches an index of Markdown policies. The reasoner uses that context to choose a direct answer, a tool call or escalation.
 
-### 1. LangGraph State Machine
-Defines state schemas, nodes, conditional edges, and cycle limits. Unlike basic chains, it allows the agent to iteratively query, inspect results, correct input parameters, and branch conditionally.
+Keeping a reference to the order lets the agent understand “it” in a follow-up. Refreshing the record means a shipment or refund recorded between messages can change the answer.
 
-### 2. Policy Enforcement Node
-A deterministic Python function embedded in the graph. Validates customer eligibility, order delivery dates (e.g., refund requested within 30 days of delivery), and refund value caps.
+### Enforcing refund limits
 
-### 3. Tool Calling Dispatcher
-Schema-validated functions using Pydantic models for argument parsing. Handles SQL parameter binding securely to prevent SQL injection vulnerabilities.
+I put the refund rules in the [Python order tool](https://github.com/themdanas/Customer-Support-Agent/blob/main/src/agent/tools/order_tools.py). Automatic processing requires **both** an amount of at most $75 and a refund of at most 80% of the order total.
 
-### 4. PostgreSQL State Store
-Utilizes `PostgresSaver` to persist thread states, message histories, and metadata. Enables long-lived sessions and resilient error recovery.
+| Order total | Refund request | Policy outcome |
+| --- | --- | --- |
+| $100 | $75 | Eligible for automatic processing |
+| $80 | $70 | Review required, above 80% |
+| $200 | $90 | Review required, above $75 |
 
-## Technical Concepts
+The tool locks the order row before checking for an existing refund and inserting a new record. This keeps two simultaneous requests from both passing the duplicate check. An eligible refund is recorded as `processed`. A refund requiring review starts as `requested`.
 
-### Cyclic Graph vs. Linear Chains
-Linear chains execute sequentially from step $A$ to step $B$. If tool output indicates a missing order number, linear chains fail. A cyclic graph allows the agent to loop back to the user, request clarification, and re-enter the tool node with valid arguments.
+### Handling photos and supervisor review
 
-### Human-in-the-Loop (HITL) Interrupts
-LangGraph breakpoints allow pausing the graph before executing sensitive tools. The graph state is frozen in PostgreSQL and resumed only when an authorized webhook or operator review is received.
+Customers can send a damage photo before or after the order ID. The API validates JPEG, PNG and WebP uploads. A vision tool inspects the evidence. Late claims and photos the tool cannot verify go to review.
 
-## Engineering Decisions and Trade-offs
+When a case needs a person, LangGraph pauses and the system saves the case in PostgreSQL. A supervisor approves or rejects the linked action from a separate queue. The customer sees the recorded decision in the original thread, even if the supervisor responds later.
 
-### Decision 1: LangGraph over AutoGPT / CrewAI
-- **Decision:** Build upon LangGraph state graphs rather than autonomous multi-agent swarms.
-- **Reasoning:** Customer service workflows require strict determinism, audit trails, and predictable state transitions.
-- **Trade-off:** Requires writing explicit state schemas and transition edges upfront.
-- **Alternative:** Fully emergent agent swarms, which are prone to looping and hallucinations in production.
+## Live evaluation
 
-### Decision 2: Relational PostgreSQL Checkpointing vs. In-Memory State
-- **Decision:** Use PostgreSQL as the single source of truth for conversational state.
-- **Reasoning:** In-memory states are lost during container restarts or horizontal scaling across multiple pods.
-- **Trade-off:** Adds database query latency on each turn ($~3\text{–}6\text{ms}$).
+On December 3, 2026, I ran the [evaluation harness](https://github.com/themdanas/Customer-Support-Agent/blob/main/eval/run_evals.py) against Groq. **All six scenarios passed across 11 turns.** The suite tested a follow-up refund, both orderings of a photo and order ID, a $150 refund escalation, a pending-order address change and a legal threat.
 
-## Implementation Details
+| Measure | Recorded result |
+| --- | ---: |
+| Context retention checks | 100% |
+| Decision accuracy | 100% |
+| Median turn latency | 3.61 s |
+| Mean turn latency | 5.62 s |
+| P95 turn latency | 11.81 s |
 
-```python
-# Policy Guardrail Node Example
-def policy_enforcement_node(state: AgentState) -> Command[Literal["auto_refund", "human_escalation"]]:
-    order_id = state.get("pending_order_id")
-    refund_amount = state.get("requested_refund_amount")
-    
-    # Deterministic policy validation
-    if refund_amount <= 50.00:
-        return Command(goto="auto_refund", update={"policy_status": "APPROVED"})
-    else:
-        return Command(goto="human_escalation", update={"policy_status": "ESCALATED"})
+The trace made the largest delay visible. The reasoner averaged **5.15 seconds** per turn, while retrieval averaged **43 milliseconds**. I would start latency work by examining the model calls.
+
+These results cover a small regression suite with synthetic orders. Eleven turns give limited evidence about tail latency, and the pass rate applies only to the scenarios above.
+
+### Reproduce the evaluation
+
+Follow the [local setup](https://github.com/themdanas/Customer-Support-Agent#run-locally) and initialize a PostgreSQL test database. The first command uses a mock model. The second uses Groq and requires a configured `GROQ_API_KEY`.
+
+```sh
+python eval/run_evals.py --mock
+python eval/run_evals.py --delay 1.0
 ```
-
-## Evaluation and Results
-
-- **Test Suite Coverage:** 200+ simulated conversational scenarios covering order lookups, edge cases (invalid tracking numbers), and out-of-scope refund requests.
-- **Policy Compliance:** 100% adherence to refund threshold limits; 0 unauthorized refunds granted across test suites.
-- **Tool Selection Accuracy:** 98.5% precision on initial tool routing across standardized test fixtures.
-
-## Limitations and Future Work
-
-- **Implemented:** Full graph topology, PostgreSQL checkpointer, policy guardrail, automated order inquiry, refund flow, Docker containerization.
-- **Tested:** Tool argument validation, escalation triggers, state serialization/deserialization.
-- **Planned (Future Work):**
-  - Live customer webhook integration for third-party logistics APIs (FedEx, UPS).
-  - Sentiment analysis routing to escalate frustrated customers automatically.
-  - Multi-lingual intent classification.
