@@ -1,8 +1,12 @@
-import { Database, DatabaseZap, ScanSearch, Waypoints, type LucideIcon } from "lucide-react";
+import {
+  ChartNoAxesColumnIncreasing, ClipboardCheck, Cpu, Database, Gauge, Layers,
+  Puzzle, RefreshCw, ScanSearch, SlidersHorizontal, Trophy, Waypoints, Wrench, Zap,
+  type LucideIcon,
+} from "lucide-react";
 
-// Brand marks are vendored in public/icons/stack (devicon@2.18.0, MIT; simple-icons@16.36.0, CC0).
+// Local SVGs include custom marks, devicon@2.18.0 (MIT) and simple-icons@16.36.0 (CC0).
 // Concepts without a brand use a neutral lucide glyph.
-export type StackIcon = { src: string; darkSrc?: string } | { lucide: LucideIcon };
+export type StackIcon = { src: string; darkSrc?: string } | { lucide: LucideIcon; solid?: boolean } | { batching: true };
 
 export interface StackItem {
   name: string;
@@ -26,17 +30,37 @@ export const stack: StackGroup[] = [
       { name: "PyTorch", icon: mark("pytorch") },
       { name: "TensorFlow", icon: mark("tensorflow") },
       { name: "Scikit-learn", icon: mark("scikitlearn") },
+      { name: "NumPy", icon: mark("numpy") },
       { name: "Hugging Face", icon: mark("huggingface") },
     ],
   },
   {
-    label: "LLM systems",
+    label: "LLM Inference",
+    items: [
+      { name: "Transformers", icon: { lucide: Layers, solid: true } },
+      { name: "KV Caching", icon: { lucide: Cpu } },
+      { name: "Continuous Batching", icon: { batching: true } },
+      { name: "FlashAttention", icon: { lucide: Zap, solid: true } },
+    ],
+  },
+  {
+    label: "Agentic AI",
     items: [
       { name: "LangChain", icon: mark("langchain") },
       { name: "LangGraph", icon: mark("langgraph") },
+      { name: "Tool Calling", icon: { lucide: Wrench, solid: true } },
       { name: "RAG", icon: { lucide: ScanSearch } },
-      { name: "Embeddings", icon: { lucide: Waypoints } },
-      { name: "Vector DBs", icon: { lucide: DatabaseZap } },
+      { name: "FAISS", icon: { lucide: Waypoints } },
+      { name: "Groq", icon: mark("groq") },
+    ],
+  },
+  {
+    label: "Fine-tuning",
+    items: [
+      { name: "LoRA", icon: { lucide: SlidersHorizontal } },
+      { name: "PEFT", icon: { lucide: Puzzle } },
+      { name: "TRL", icon: { lucide: Trophy } },
+      { name: "Accelerate", icon: { lucide: Gauge } },
     ],
   },
   {
@@ -48,13 +72,23 @@ export const stack: StackGroup[] = [
     ],
   },
   {
-    label: "Infra",
+    label: "Backend & Infrastructure",
     items: [
       { name: "FastAPI", icon: mark("fastapi") },
       { name: "PostgreSQL", icon: mark("postgresql") },
       { name: "Docker", icon: mark("docker") },
       { name: "AWS", icon: mark("aws", "aws-dark") },
       { name: "Git", icon: mark("git") },
+      { name: "AsyncIO", icon: { lucide: RefreshCw } },
+      { name: "Pydantic", icon: mark("pydantic") },
+    ],
+  },
+  {
+    label: "Testing & Evaluation",
+    items: [
+      { name: "pytest", icon: mark("pytest") },
+      { name: "Agent Evaluation", icon: { lucide: ClipboardCheck } },
+      { name: "Inference Benchmarking", icon: { lucide: ChartNoAxesColumnIncreasing } },
     ],
   },
 ];

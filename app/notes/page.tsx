@@ -6,7 +6,7 @@ import { pageMetadata } from "@/lib/seo";
 export const metadata = pageMetadata({
   title: "Notes",
   description:
-    "Technical notes by MD Anas on diffusion models, LLM inference, KV caching, continuous batching, and serving systems.",
+    "Technical notes by MD Anas on LLM inference benchmarks, multi-turn agent evaluation, FlashAttention, KV caching, continuous batching, and diffusion models.",
   path: "/notes",
 });
 
